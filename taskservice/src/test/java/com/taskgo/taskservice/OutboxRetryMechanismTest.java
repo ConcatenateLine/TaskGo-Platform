@@ -1,12 +1,12 @@
 package com.taskgo.taskservice;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.taskgo.taskservice.application.OutboxReplayService;
 import com.taskgo.taskservice.domain.event.TaskCreatedEvent;
 import com.taskgo.taskservice.domain.port.event.TaskCreatedPublisherPort;
 import com.taskgo.taskservice.infrastructure.repository.JpaOutboxRepository;
 import com.taskgo.taskservice.infrastructure.repository.entity.OutboxEntity;
 import com.taskgo.taskservice.infrastructure.scheduler.OutboxRelay;
-import com.taskgo.taskservice.infrastructure.service.OutboxReplayService;
 import com.taskgo.taskservice.domain.model.TaskId;
 import com.taskgo.taskservice.domain.model.UserId;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,7 +16,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -51,15 +50,11 @@ class OutboxRetryMechanismTest {
         objectMapper = new ObjectMapper();
 
         // Reset retry configuration to defaults for each test
-        ReflectionTestUtils.setField(outboxRelay, "retryEnabled", true);
-        ReflectionTestUtils.setField(outboxRelay, "maxRetryAttempts", 3);
-        ReflectionTestUtils.setField(outboxRelay, "initialDelayMs", 1000L);
-        ReflectionTestUtils.setField(outboxRelay, "maxDelayMs", 300000L);
-        ReflectionTestUtils.setField(outboxRelay, "backoffMultiplier", 2.0);
+        outboxRelay.setRetryConfiguration(true, 3, 1000L, 300000L, 2.0);
 
         // Manually inject ObjectMapper since @InjectMocks isn't working
-        ReflectionTestUtils.setField(outboxRelay, "objectMapper", objectMapper);
-        ReflectionTestUtils.setField(replayService, "objectMapper", objectMapper);
+        outboxRelay.setObjectMapper(objectMapper);
+        replayService.setObjectMapper(objectMapper);
 
         // Create test event
         TaskCreatedEvent domainEvent = new TaskCreatedEvent(new TaskId(1L), "Test Task", new UserId(100L));
@@ -70,6 +65,7 @@ class OutboxRetryMechanismTest {
     }
 
     @Test
+    @SuppressWarnings("null")
     void testRetryLogicWithExponentialBackoff() throws Exception {
         // Mock repository to return pending events
         when(outboxRepository.findByStatus("PENDING")).thenReturn(Arrays.asList(testEvent));
@@ -102,6 +98,7 @@ class OutboxRetryMechanismTest {
     }
 
     @Test
+    @SuppressWarnings("null")
     void testMaxRetryAttemptsExceeded() throws Exception {
         // Create event that has already been retried max attempts
         testEvent.setRetryCount(3);
@@ -131,6 +128,7 @@ class OutboxRetryMechanismTest {
     }
 
     @Test
+    @SuppressWarnings("null")
     void testSuccessfulEventProcessing() throws Exception {
         when(outboxRepository.findByStatus("PENDING")).thenReturn(Arrays.asList(testEvent));
         when(outboxRepository.findByStatusAndNextRetryAtBefore(eq("FAILED"), any(LocalDateTime.class)))
@@ -156,7 +154,8 @@ class OutboxRetryMechanismTest {
     }
 
     @Test
-    void testReplayFailedEvents() throws Exception {
+    @SuppressWarnings("null")
+    void testRetryableEventsProcessing() throws Exception {
         // Create failed events
         OutboxEntity failedEvent1 = createFailedEvent(1L);
         OutboxEntity failedEvent2 = createFailedEvent(2L);
@@ -177,6 +176,7 @@ class OutboxRetryMechanismTest {
     }
 
     @Test
+    @SuppressWarnings("null")
     void testReplaySingleEvent() throws Exception {
         OutboxEntity failedEvent = createFailedEvent(1L);
 
@@ -196,6 +196,7 @@ class OutboxRetryMechanismTest {
     }
 
     @Test
+    @SuppressWarnings("null")
     void testResetRetryCount() throws Exception {
         OutboxEntity failedEvent = createFailedEvent(1L);
         failedEvent.setRetryCount(2);
@@ -223,9 +224,10 @@ class OutboxRetryMechanismTest {
     }
 
     @Test
+    @SuppressWarnings("null")
     void testRetryDisabled() throws Exception {
-        // Disable retry
-        ReflectionTestUtils.setField(outboxRelay, "retryEnabled", false);
+        // Disable retry using proper configuration method
+        outboxRelay.setRetryConfiguration(false, 3, 1000L, 300000L, 2.0);
 
         // Create fresh test event to avoid state contamination
         OutboxEntity freshEvent = new OutboxEntity("task-1", "TASK_CREATED", testEvent.getPayload());
@@ -260,10 +262,10 @@ class OutboxRetryMechanismTest {
 
     @Test
     void testExponentialBackoffCalculation() {
-        // Test exponential backoff calculation through reflection
-        long delay1 = (Long) ReflectionTestUtils.invokeMethod(outboxRelay, "calculateNextRetryDelay", 1);
-        long delay2 = (Long) ReflectionTestUtils.invokeMethod(outboxRelay, "calculateNextRetryDelay", 2);
-        long delay3 = (Long) ReflectionTestUtils.invokeMethod(outboxRelay, "calculateNextRetryDelay", 3);
+        // Test exponential backoff calculation using public test helper method
+        long delay1 = outboxRelay.calculateNextRetryDelayForTesting(1);
+        long delay2 = outboxRelay.calculateNextRetryDelayForTesting(2);
+        long delay3 = outboxRelay.calculateNextRetryDelayForTesting(3);
 
         // Verify exponential growth (1s, 2s, 4s)
         assertEquals(1000, delay1);
@@ -271,7 +273,7 @@ class OutboxRetryMechanismTest {
         assertEquals(4000, delay3);
 
         // Test max delay cap
-        long largeDelay = (Long) ReflectionTestUtils.invokeMethod(outboxRelay, "calculateNextRetryDelay", 20);
+        long largeDelay = outboxRelay.calculateNextRetryDelayForTesting(20);
         assertEquals(300000, largeDelay); // Should be capped at max delay
     }
 
@@ -289,6 +291,7 @@ class OutboxRetryMechanismTest {
     }
 
     @Test
+    @SuppressWarnings("null")
     void testNoEventsToProcess() {
         when(outboxRepository.findByStatus("PENDING")).thenReturn(Arrays.asList());
         when(outboxRepository.findByStatusAndNextRetryAtBefore(eq("FAILED"), any(LocalDateTime.class)))

@@ -1,8 +1,9 @@
-package com.taskgo.taskservice.infrastructure.controller;
+package com.taskgo.taskservice.infrastructure.rest;
 
+import com.taskgo.taskservice.application.OutboxReplayService;
 import com.taskgo.taskservice.infrastructure.repository.JpaOutboxRepository;
 import com.taskgo.taskservice.infrastructure.repository.entity.OutboxEntity;
-import com.taskgo.taskservice.infrastructure.service.OutboxReplayService;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -14,8 +15,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 @RestController
-@RequestMapping("/admin/outbox")
+@RequestMapping("/api/v1/admin/outbox")
+@Tag(name = "Outbox Admin")
 public class OutboxReplayController {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxReplayController.class);
@@ -29,6 +34,7 @@ public class OutboxReplayController {
     }
 
     @PostMapping("/replay/failed")
+    @Operation(summary = "Replay failed events", description = "Replays all failed events")
     public ResponseEntity<Map<String, Object>> replayFailedEvents() {
         log.info("Admin request to replay all failed events");
         
@@ -43,6 +49,7 @@ public class OutboxReplayController {
     }
 
     @PostMapping("/replay/{id}")
+    @Operation(summary = "Replay event by ID", description = "Replays a specific event by its ID")
     public ResponseEntity<Map<String, Object>> replayEventById(@PathVariable Long id) {
         log.info("Admin request to replay event {}", id);
         
@@ -58,6 +65,7 @@ public class OutboxReplayController {
     }
 
     @PostMapping("/replay/reset/{id}")
+    @Operation(summary = "Reset retry count", description = "Resets the retry count for a specific event")
     public ResponseEntity<Map<String, Object>> resetRetryCount(@PathVariable Long id) {
         log.info("Admin request to reset retry count for event {}", id);
         
@@ -83,6 +91,7 @@ public class OutboxReplayController {
     }
 
     @PostMapping("/replay/date-range")
+    @Operation(summary = "Replay events by date range", description = "Replays events within a specified date range")
     public ResponseEntity<Map<String, Object>> replayEventsByDateRange(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate) {
@@ -102,6 +111,7 @@ public class OutboxReplayController {
     }
 
     @GetMapping("/status")
+    @Operation(summary = "Get outbox status", description = "Retrieves the status of all outbox events")
     public ResponseEntity<Map<String, Object>> getOutboxStatus() {
         log.info("Admin request for outbox status");
         
@@ -123,6 +133,7 @@ public class OutboxReplayController {
     }
 
     @GetMapping("/events")
+    @Operation(summary = "Get outbox events", description = "Retrieves outbox events with optional status filter")
     public ResponseEntity<Map<String, Object>> getOutboxEvents(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
