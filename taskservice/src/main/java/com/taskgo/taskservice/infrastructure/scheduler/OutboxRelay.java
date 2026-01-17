@@ -11,10 +11,12 @@ import com.taskgo.taskservice.infrastructure.repository.JpaOutboxRepository;
 import com.taskgo.taskservice.infrastructure.repository.entity.OutboxEntity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Component
@@ -26,6 +28,21 @@ public class OutboxRelay {
     private final TaskCreatedPublisherPort createdPublisher;
     private final TaskUpdatedPublisherPort updatedPublisher;
     private final TaskDeletedPublisherPort deletedPublisher;
+
+    @Value("${outbox.retry.enabled:true}")
+    private boolean retryEnabled;
+
+    @Value("${outbox.retry.max-attempts:3}")
+    private int maxRetryAttempts;
+
+    @Value("${outbox.retry.initial-delay:1000}")
+    private long initialDelayMs;
+
+    @Value("${outbox.retry.max-delay:300000}")
+    private long maxDelayMs;
+
+    @Value("${outbox.retry.backoff-multiplier:2.0}")
+    private double backoffMultiplier;
 
     public OutboxRelay(JpaOutboxRepository outboxRepository, ObjectMapper objectMapper,
             TaskCreatedPublisherPort createdPublisher, TaskUpdatedPublisherPort updatedPublisher,
@@ -40,21 +57,36 @@ public class OutboxRelay {
     @Scheduled(fixedDelayString = "${outbox.relay.fixed-delay:5000}")
     @Transactional
     public void processOutbox() {
-        List<OutboxEntity> unprocessedEvents = outboxRepository.findByProcessedFalse();
+        // Process pending events
+        List<OutboxEntity> pendingEvents = outboxRepository.findByStatus("PENDING");
+        
+        // Process retryable events
+        List<OutboxEntity> retryableEvents = outboxRepository.findByStatusAndNextRetryAtBefore("FAILED", LocalDateTime.now());
+        
+        List<OutboxEntity> eventsToProcess = new java.util.ArrayList<>();
+        eventsToProcess.addAll(pendingEvents);
+        eventsToProcess.addAll(retryableEvents);
 
-        if (unprocessedEvents.isEmpty()) {
+        if (eventsToProcess.isEmpty()) {
             return;
         }
 
-        log.info("Processing {} outbox events", unprocessedEvents.size());
+        log.info("Processing {} outbox events ({} pending, {} retryable)", 
+                eventsToProcess.size(), pendingEvents.size(), retryableEvents.size());
 
-        for (OutboxEntity event : unprocessedEvents) {
+        for (OutboxEntity event : eventsToProcess) {
             try {
-                relayEvent(event);
-                event.setProcessed(true);
+                event.setStatus("PROCESSING");
                 outboxRepository.save(event);
+                
+                relayEvent(event);
+                
+                event.setProcessed(true);
+                event.setStatus("SUCCESS");
+                outboxRepository.save(event);
+                
             } catch (Exception e) {
-                log.error("Failed to relay event {}: {}", event.getId(), e.getMessage());
+                handleEventFailure(event, e);
             }
         }
     }
@@ -74,5 +106,38 @@ public class OutboxRelay {
         } else {
             log.warn("Unknown event type: {}", event.getEventType());
         }
+    }
+
+    private void handleEventFailure(OutboxEntity event, Exception e) {
+        log.error("Failed to relay event {}: {}", event.getId(), e.getMessage(), e);
+        
+        if (!retryEnabled) {
+            event.setStatus("FAILED");
+            outboxRepository.save(event);
+            return;
+        }
+        
+        int newRetryCount = event.getRetryCount() + 1;
+        event.setRetryCount(newRetryCount);
+        event.setLastRetryAt(LocalDateTime.now());
+        
+        if (newRetryCount >= maxRetryAttempts) {
+            event.setStatus("FAILED");
+            log.warn("Event {} exceeded max retry attempts ({}), marking as permanently failed", 
+                    event.getId(), maxRetryAttempts);
+        } else {
+            long nextDelayMs = calculateNextRetryDelay(newRetryCount);
+            LocalDateTime nextRetryAt = LocalDateTime.now().plusNanos(nextDelayMs * 1_000_000);
+            event.setNextRetryAt(nextRetryAt);
+            event.setStatus("FAILED");
+            log.info("Event {} scheduled for retry #{} at {}", event.getId(), newRetryCount, nextRetryAt);
+        }
+        
+        outboxRepository.save(event);
+    }
+
+    private long calculateNextRetryDelay(int retryCount) {
+        long delay = (long) (initialDelayMs * Math.pow(backoffMultiplier, retryCount - 1));
+        return Math.min(delay, maxDelayMs);
     }
 }

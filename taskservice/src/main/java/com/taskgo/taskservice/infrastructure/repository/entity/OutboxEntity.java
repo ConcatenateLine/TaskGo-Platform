@@ -26,6 +26,18 @@ public class OutboxEntity {
     @Column(nullable = false)
     private boolean processed;
 
+    @Column(nullable = false)
+    private int retryCount;
+
+    @Column(name = "last_retry_at")
+    private LocalDateTime lastRetryAt;
+
+    @Column(name = "next_retry_at")
+    private LocalDateTime nextRetryAt;
+
+    @Column(nullable = false)
+    private String status;
+
     public OutboxEntity() {
     }
 
@@ -35,6 +47,8 @@ public class OutboxEntity {
         this.payload = payload;
         this.createdAt = LocalDateTime.now();
         this.processed = false;
+        this.retryCount = 0;
+        this.status = "PENDING";
     }
 
     // Getters and Setters
@@ -84,5 +98,37 @@ public class OutboxEntity {
 
     public void setProcessed(boolean processed) {
         this.processed = processed;
+    }
+
+    public int getRetryCount() {
+        return retryCount;
+    }
+
+    public void setRetryCount(int retryCount) {
+        this.retryCount = retryCount;
+    }
+
+    public LocalDateTime getLastRetryAt() {
+        return lastRetryAt;
+    }
+
+    public void setLastRetryAt(LocalDateTime lastRetryAt) {
+        this.lastRetryAt = lastRetryAt;
+    }
+
+    public LocalDateTime getNextRetryAt() {
+        return nextRetryAt;
+    }
+
+    public void setNextRetryAt(LocalDateTime nextRetryAt) {
+        this.nextRetryAt = nextRetryAt;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
     }
 }
