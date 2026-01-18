@@ -1,4 +1,4 @@
-package com.taskgo.taskservice;
+package com.taskgo.taskservice.outbox;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.taskgo.taskservice.application.OutboxReplayService;

@@ -39,6 +39,7 @@ dependencies {
 	implementation 'io.opentelemetry:opentelemetry-exporter-zipkin'
 	implementation 'org.flywaydb:flyway-core'
 	implementation 'com.bucket4j:bucket4j-core:8.7.0'
+	implementation 'com.github.ben-manes.caffeine:caffeine:3.1.8'
 
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	testImplementation 'org.awaitility:awaitility:4.2.2'
@@ -46,6 +47,8 @@ dependencies {
 	runtimeOnly 'com.h2database:h2'
 }
 
+
+// Todo review the use of this
 tasks.named('test') {
 	useJUnitPlatform()
 }

@@ -55,7 +55,6 @@ class ApiVerificationTest {
     }
 
     @Test
-    @SuppressWarnings("null")
     void shouldExposeOpenApiDocs() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -64,7 +63,6 @@ class ApiVerificationTest {
     }
 
     @Test
-    @SuppressWarnings("null")
     void shouldReturnProblemDetailOnError() throws Exception {
         // Requesting a non-existent task to trigger 404
         mockMvc.perform(get("/api/v1/tasks/999999")
@@ -76,7 +74,6 @@ class ApiVerificationTest {
     }
 
     @Test
-    @SuppressWarnings("null")
     void shouldReturnNoContentWhenTaskDeleted() throws Exception {
         mockMvc.perform(delete("/api/v1/tasks/1"))
                 .andExpect(status().isNoContent());

@@ -58,7 +58,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    @SuppressWarnings("null")
     public ProblemDetail handleIllegalArgumentException(IllegalArgumentException ex) {
         String detail = ex.getMessage() != null ? ex.getMessage() : "Invalid argument provided";
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
@@ -68,13 +67,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-    @SuppressWarnings("null")
     public ProblemDetail handleOptimisticLockingFailureException(ObjectOptimisticLockingFailureException ex) {
         return createConcurrencyProblemDetail("The task was updated by another user. Please refresh and try again.");
     }
 
     @ExceptionHandler(ConcurrencyConflictException.class)
-    @SuppressWarnings("null")
     public ProblemDetail handleConcurrencyConflictException(ConcurrencyConflictException ex) {
         return createConcurrencyProblemDetail(ex.getMessage());
     }
@@ -89,7 +86,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    @SuppressWarnings("null")
     public ProblemDetail handleGlobalException(Exception ex) {
         String detail = ex.getMessage() != null ? ex.getMessage() : "An unexpected error occurred";
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, detail);

@@ -1,4 +1,4 @@
-package com.taskgo.taskservice;
+package com.taskgo.taskservice.outbox;
 
 import com.taskgo.taskservice.infrastructure.repository.JpaOutboxRepository;
 import com.taskgo.taskservice.infrastructure.repository.entity.OutboxEntity;

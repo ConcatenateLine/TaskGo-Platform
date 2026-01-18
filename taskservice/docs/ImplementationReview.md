@@ -159,4 +159,4 @@ While the service is production-ready, consider these enhancements for future it
 3. **Circuit Breaker** - Add resilience patterns for external service calls (when needed)
 4. **Distributed Tracing** - Already configured with Micrometer, just needs trace ID propagation
 5. **Rate Limiting** - Add API rate limiting for production traffic [Done]
-6. **Caching** - Consider caching for read-heavy operations
+6. **Caching** - Consider caching for read-heavy operations. Already have Caffeine cache configured for rate limiting, evaluate if it's sufficient for extend to other read operations [Done]

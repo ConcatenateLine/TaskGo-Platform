@@ -1,4 +1,4 @@
-package com.taskgo.taskservice;
+package com.taskgo.taskservice.outbox;
 
 import com.taskgo.taskservice.domain.model.TaskPriority;
 import com.taskgo.taskservice.domain.model.TaskProject;
