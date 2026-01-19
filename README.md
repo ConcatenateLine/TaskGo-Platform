@@ -1,12 +1,23 @@
-# TaskGo Microservices Reference
+# TaskGo-Platform - Advanced Microservices Reference
 
 ## Overview
 
-This repository serves as a comprehensive learning and example project for the TaskGo microservices architecture. It provides clear explanations, example code, and a structured learning path to help you understand and build microservices using Spring Boot.
+This repository serves as a comprehensive learning and example project for the TaskGo-Platform microservices implementation. It demonstrates advanced production-ready patterns including hexagonal architecture, domain-driven design, event-driven architecture, and transactional outbox patterns for building robust microservices using Spring Boot.
+
+### Why "TaskGo-Platform"?
+
+This project goes beyond basic microservices implementation to provide a complete **backend platform** that includes:
+
+- **Infrastructure Foundation**: Rate limiting, caching, observability, and monitoring
+- **Production Patterns**: Transactional outbox, event replay, and admin tooling
+- **Advanced Architecture**: Hexagonal design with clean separation of concerns
+- **Enterprise Features**: Distributed tracing, metrics, and health monitoring
+- **Developer Experience**: Comprehensive API documentation and debugging tools
+
+The "Platform" designation reflects that this isn't just a collection of services, but a **complete, production-ready foundation** for building scalable microservices applications.
 
 ## Architecture Diagram
 
-```
                 [ Client / Frontend ]
                          |
                          v
