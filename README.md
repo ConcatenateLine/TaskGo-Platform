@@ -48,9 +48,34 @@ This repository serves as a comprehensive learning and example project for the T
 
 ### Task Service
 
-- CRUD operations for tasks
+- **Architecture**: Hexagonal Architecture (Ports and Adapters) with Domain-Driven Design
+- **Technologies**: Java 21, Spring Boot 3.4.1, Spring Data JPA, RabbitMQ, H2 Database
+- **Features**: CRUD operations, event-driven architecture, transactional outbox pattern, admin endpoints
 
-- Endpoints: ``/tasks``, ``/tasks/{id}``, ``/tasks/{id}/complete``
+**Core Endpoints**:
+- `POST /api/v1/tasks` - Create new task
+- `PUT /api/v1/tasks/{id}` - Update existing task  
+- `GET /api/v1/tasks` - List tasks with filtering and pagination
+- `DELETE /api/v1/tasks/{id}` - Delete task
+
+**Admin Endpoints**:
+- `POST /api/v1/admin/outbox/replay/failed` - Replay failed events
+- `POST /api/v1/admin/outbox/replay/{id}` - Replay specific event
+- `POST /api/v1/admin/outbox/replay/reset/{id}` - Reset retry count
+- `POST /api/v1/admin/outbox/replay/date-range` - Replay events by date range
+- `GET /api/v1/admin/outbox/status` - Get outbox status
+- `GET /api/v1/admin/outbox/events` - List outbox events
+
+**Advanced Features**:
+- Event-driven architecture with RabbitMQ integration
+- Transactional outbox pattern for reliable event publishing
+- Domain events: TaskCreatedEvent, TaskUpdatedEvent, TaskDeletedEvent
+- Automatic retry with exponential backoff (max 3 attempts)
+- Rate limiting with Bucket4j
+- Caching with Caffeine
+- Distributed tracing with OpenTelemetry
+- Metrics with Micrometer and Prometheus
+- API documentation with Swagger/OpenAPI
 
 ### User Service
 
@@ -98,76 +123,130 @@ This repository serves as a comprehensive learning and example project for the T
 
 6. Secure with JWT authentication.
 
-Example Controller (Task Service)
+Example Controller (Task Service - CreateTaskController)
 
 ```java
-
 @RestController
-@RequestMapping("/tasks")
-public class TaskController {
-    private final TaskService service;
+@RequestMapping("/api/v1/tasks")
+@Tag(name = "Task Command", description = "Operations to create and update tasks")
+public class CreateTaskController {
+    private final CreateTaskHandler createTaskHandler;
 
-    public TaskController(TaskService service) {
-        this.service = service;
+    public CreateTaskController(CreateTaskHandler createTaskHandler) {
+        this.createTaskHandler = createTaskHandler;
     }
 
     @PostMapping
-    public Task create(@RequestBody Task task) {
-        return service.createTask(task);
-    }
-
-    @GetMapping("/{id}")
-    public Optional<Task> getTask(@PathVariable Long id) {
-        return service.getTaskById(id);
-    }
-
-    @PutMapping("/{id}/complete")
-    public Task completeTask(@PathVariable Long id) {
-        return service.completeTask(id);
+    @Operation(summary = "Create a new task")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void create(@Valid @RequestBody CreateTaskRequestDto dto) {
+        createTaskHandler.handle(dto);
     }
 }
+```
 
+Example Application Service (Task Service - CreateTaskHandler)
+
+```java
+@Service
+public class CreateTaskHandler {
+    private final TaskWriteRepository taskWriteRepository;
+    private final UserValidationPort userValidationPort;
+    private final TaskCreatedPublisherPort taskCreatedPublisherPort;
+
+    public CreateTaskHandler(TaskWriteRepository taskWriteRepository,
+                           UserValidationPort userValidationPort,
+                           TaskCreatedPublisherPort taskCreatedPublisherPort) {
+        this.taskWriteRepository = taskWriteRepository;
+        this.userValidationPort = userValidationPort;
+        this.taskCreatedPublisherPort = taskCreatedPublisherPort;
+    }
+
+    public void handle(CreateTaskRequestDto dto) {
+        // Validate user exists
+        userValidationPort.validateUserExists(dto.getUserId());
+        
+        // Create task using domain service
+        CreateTaskCommand command = new CreateTaskCommand(
+            dto.getTitle(), dto.getDescription(), dto.getPriority(), 
+            dto.getProject(), dto.getUserId()
+        );
+        
+        Task task = new Task(command);
+        taskWriteRepository.save(task);
+        
+        // Publish domain event
+        TaskCreatedEvent event = new TaskCreatedEventV1(task);
+        taskCreatedPublisherPort.publish(event);
+    }
+}
 ```
 
 ## Key Learning Concepts
 
-- Spring Boot REST Controllers: Each microservice exposes its own REST API.
+- **Hexagonal Architecture**: Clean separation between domain logic and infrastructure through ports and adapters.
 
-- Spring Data JPA: Simplify repositories for persistence.
+- **Domain-Driven Design (DDD)**: Rich domain models with business logic encapsulated in entities and value objects.
 
-- Service Communication: Use REST calls (via RestTemplate or WebClient) or messaging (Kafka/RabbitMQ).
+- **Spring Boot REST Controllers**: Each microservice exposes its own REST API with proper validation and error handling.
 
-- API Gateway: Central routing, load balancing, and security.
+- **Spring Data JPA**: Simplify repositories for persistence with custom query methods and specifications.
 
-- Configuration Management: Spring Cloud Config for shared configs.
+- **Event-Driven Architecture**: Use domain events and RabbitMQ for asynchronous communication between services.
 
-- Service Discovery: Eureka or Consul to register and discover services.
+- **Transactional Outbox Pattern**: Ensure reliable event publishing within database transactions.
 
-- Containerization: Package each microservice in Docker for isolation.
+- **API Gateway**: Central routing, load balancing, and security.
 
-- Observability: Add logging, metrics (Micrometer), and tracing (Zipkin).
+- **Configuration Management**: Spring Cloud Config for shared configs.
+
+- **Service Discovery**: Eureka or Consul to register and discover services.
+
+- **Containerization**: Package each microservice in Docker for isolation.
+
+- **Observability**: Add logging, metrics (Micrometer + Prometheus), and distributed tracing (OpenTelemetry).
+
+- **Rate Limiting**: Implement rate limiting with Bucket4j to protect your services.
+
+- **Caching**: Use Caffeine for in-memory caching to improve performance.
 
 ## Coding Practices
 
-- **Layered Structure:** Keep controller → service → repository separation strict. It enforces clarity and makes testing easier.
+- **Hexagonal Architecture**: Keep strict separation between domain, application, and infrastructure layers. Use ports (interfaces) to define contracts and adapters for implementations.
 
-- **DTOs & Mappers:** Use DTOs for API responses and MapStruct for mapping. This avoids leaking entity details.
+- **Domain-Driven Design**: Model business concepts as rich entities with behavior, use value objects for concepts without identity, and apply domain services for complex business logic.
 
-- **Validation:** Apply @Valid and @NotNull annotations in controllers to practice input validation.
+- **Command Query Responsibility Segregation (CQRS)**: Separate read and write operations with different controllers and handlers for better scalability and maintainability.
 
-- **Error Handling:** Implement a @ControllerAdvice class for consistent error responses (errors without stacktrace).
+- **DTOs & Validation**: Use dedicated DTOs for API requests/responses with proper validation annotations. This prevents leaking domain model details and ensures data integrity.
+
+- **Event-First Design**: Design domain events first to capture business state changes, then implement the command handlers that publish these events.
+
+- **Transactional Boundaries**: Keep transactions at the application service level and use the outbox pattern for reliable event publishing.
+
+- **Error Handling**: Implement domain-specific exceptions and use @ControllerAdvice for consistent error responses across all endpoints.
+
+- **API Documentation**: Use OpenAPI/Swagger annotations to automatically generate comprehensive API documentation.
 
 ## Security & Observability
 
-- **JWT Authentication:** Add a simple Auth service to practice Spring Security.
+- **JWT Authentication**: Add a simple Auth service to practice Spring Security and protect endpoints.
 
-- **Logging & Metrics:** Use Micrometer + Prometheus/Grafana for monitoring. Even basic logs will teach you observability.
+- **Metrics & Monitoring**: Use Micrometer + Prometheus for comprehensive metrics collection and Grafana for visualization.
 
-- **Tracing:** Integrate Zipkin or Sleuth to see how requests flow across services.
+- **Distributed Tracing**: Integrate OpenTelemetry with Zipkin export to trace requests across service boundaries.
+
+- **Health Checks**: Use Spring Boot Actuator endpoints for health monitoring and service discovery.
+
+- **Rate Limiting**: Implement Bucket4j-based rate limiting to protect services from abuse and ensure fair usage.
+
+- **Caching**: Leverage Caffeine for high-performance in-memory caching to reduce database load.
+
+- **Event Monitoring**: Monitor outbox table status and event publishing success rates through dedicated admin endpoints.
 
 ## Learning Milestones
 
-- **Milestone 1:** Build Task Service with CRUD endpoints and persistence.
+- **Milestone 1:** Build Task Service with CRUD endpoints and persistence. ✅
 
 - **Milestone 2:** Add User Service and make Task Service validate task ownership.
 
