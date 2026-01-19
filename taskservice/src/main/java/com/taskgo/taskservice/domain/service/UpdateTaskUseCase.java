@@ -15,12 +15,15 @@ public class UpdateTaskUseCase {
   private final UserValidationPort userValidation;
   private final TaskReadRepository reader;
   private final TaskWriteRepository writer;
+  private final TaskStatusTransitionService statusTransitionService;
 
   public UpdateTaskUseCase(UserValidationPort userValidation,
-      TaskReadRepository reader, TaskWriteRepository writer) {
+      TaskReadRepository reader, TaskWriteRepository writer,
+      TaskStatusTransitionService statusTransitionService) {
     this.userValidation = userValidation;
     this.reader = reader;
     this.writer = writer;
+    this.statusTransitionService = statusTransitionService;
   }
 
   public void update(UpdateTaskCommand command) {
@@ -34,10 +37,10 @@ public class UpdateTaskUseCase {
       throw new ConcurrencyConflictException(command.id());
     }
 
-    existing.updateDetails(command.title(), command.description());
-    existing.updateStatus(command.status());
-    existing.updatePriority(command.priority());
-    existing.updateProject(command.project());
+    existing.changeTitleAndDescription(command.title(), command.description());
+    existing.updateStatus(command.status(), statusTransitionService);
+    existing.changePriorityTo(command.priority());
+    existing.changeProjectTo(command.project());
 
     writer.save(existing);
   }

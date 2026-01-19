@@ -7,6 +7,7 @@ import java.util.List;
 
 import com.taskgo.taskservice.domain.event.TaskCreatedEvent;
 import com.taskgo.taskservice.domain.event.TaskUpdatedEvent;
+import com.taskgo.taskservice.domain.service.TaskStatusTransitionService;
 
 public class Task {
   private final TaskId id;
@@ -63,7 +64,7 @@ public class Task {
   }
 
   // Bussiness behavior
-  public void updateDetails(String title, String description) {
+  public void changeTitleAndDescription(String title, String description) {
     TaskTitle newTitle = (title != null && !title.isBlank()) ? new TaskTitle(title) : this.title;
     TaskDescription newDescription = description != null ? new TaskDescription(description) : this.description;
 
@@ -75,15 +76,16 @@ public class Task {
     }
   }
 
-  public void updateStatus(TaskStatus status) {
+  public void updateStatus(TaskStatus status, TaskStatusTransitionService transitionService) {
     if (status != null && this.status != status) {
+      transitionService.validateTransition(this, status);
       this.status = status;
       this.updatedAt = LocalDateTime.now();
       recordEvent(new TaskUpdatedEvent(id, title.value(), status.name(), priority.name(), project.name(), userId));
     }
   }
 
-  public void updatePriority(TaskPriority priority) {
+  public void changePriorityTo(TaskPriority priority) {
     if (priority != null && this.priority != priority) {
       this.priority = priority;
       this.updatedAt = LocalDateTime.now();
@@ -91,7 +93,7 @@ public class Task {
     }
   }
 
-  public void updateProject(TaskProject project) {
+  public void changeProjectTo(TaskProject project) {
     if (project != null && this.project != project) {
       this.project = project;
       this.updatedAt = LocalDateTime.now();
@@ -99,7 +101,7 @@ public class Task {
     }
   }
 
-  public void markAsCompleted() {
+  public void completeTask() {
     if (this.status != TaskStatus.COMPLETED) {
       this.status = TaskStatus.COMPLETED;
       this.updatedAt = LocalDateTime.now();
@@ -107,7 +109,7 @@ public class Task {
     }
   }
 
-  public void markAsInProgress() {
+  public void startWorkingOnTask() {
     if (this.status != TaskStatus.IN_PROGRESS) {
       this.status = TaskStatus.IN_PROGRESS;
       this.updatedAt = LocalDateTime.now();
@@ -115,7 +117,7 @@ public class Task {
     }
   }
 
-  public void markAsTodo() {
+  public void resetTaskToTodo() {
     if (this.status != TaskStatus.TODO) {
       this.status = TaskStatus.TODO;
       this.updatedAt = LocalDateTime.now();
