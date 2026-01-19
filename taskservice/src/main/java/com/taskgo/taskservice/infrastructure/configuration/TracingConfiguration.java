@@ -1,6 +1,7 @@
 package com.taskgo.taskservice.infrastructure.configuration;
 
 import org.springframework.context.annotation.Configuration;
+import org.springframework.lang.NonNull;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -10,6 +11,7 @@ import io.micrometer.tracing.Tracer;
 @Configuration
 public class TracingConfiguration implements WebMvcConfigurer {
 
+    @NonNull
     private final TracingInterceptor tracingInterceptor;
 
     public TracingConfiguration(Tracer tracer) {
@@ -17,7 +19,8 @@ public class TracingConfiguration implements WebMvcConfigurer {
     }
 
     @Override
-    public void addInterceptors(InterceptorRegistry registry) {
+    public void addInterceptors(
+        @NonNull InterceptorRegistry registry) {
         registry.addInterceptor(tracingInterceptor);
     }
 }
