@@ -1,6 +1,6 @@
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '4.0.1'
+	id 'org.springframework.boot' version '3.4.1'
 	id 'io.spring.dependency-management' version '1.1.7'
 }
 
@@ -9,9 +9,8 @@ version = '0.0.1-SNAPSHOT'
 description = 'User service for taskgo'
 
 java {
-	toolchain {
-		languageVersion = JavaLanguageVersion.of(25)
-	}
+	sourceCompatibility = '21'
+	targetCompatibility = '21'
 }
 
 repositories {
@@ -19,13 +18,85 @@ repositories {
 }
 
 dependencies {
+	// Spring Boot Starters
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
-	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
-	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	implementation 'org.springframework.boot:spring-boot-starter-web'
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	implementation 'org.springframework.boot:spring-boot-starter-amqp'
+	implementation 'org.springframework.boot:spring-boot-starter-cache'
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	
+	// Database
+	implementation 'org.postgresql:postgresql'
+	implementation 'com.h2database:h2'
+	implementation 'org.flywaydb:flyway-core'
+	implementation 'org.flywaydb:flyway-database-postgresql'
+	
+	// Security
+	implementation 'io.jsonwebtoken:jjwt-api:0.12.5'
+	implementation 'io.jsonwebtoken:jjwt-impl:0.12.5'
+	implementation 'io.jsonwebtoken:jjwt-jackson:0.12.5'
+	implementation 'org.springframework.security:spring-security-oauth2-resource-server'
+	
+	// Caching
+	implementation 'com.github.ben-manes.caffeine:caffeine:3.1.8'
+	
+	// Redis for rate limiting
+	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+	
+	// RabbitMQ
+	implementation 'com.rabbitmq:amqp-client:5.21.0'
+	
+	// Monitoring & Metrics
+	implementation 'io.micrometer:micrometer-registry-prometheus'
+	
+	// Distributed Tracing - Commented out for development
+	// implementation 'io.opentelemetry:opentelemetry-api:1.38.0'
+	// implementation 'io.opentelemetry:opentelemetry-sdk:1.38.0'
+	// implementation 'io.opentelemetry:opentelemetry-exporter-otlp:1.38.0'
+	// implementation 'io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter:2.20.1'
+	
+	// Structured Logging
+	implementation 'net.logstash.logback:logstash-logback-encoder:7.4'
+	
+	// Circuit Breakers & Retry
+	implementation 'io.github.resilience4j:resilience4j-spring-boot3:2.2.0'
+	implementation 'io.github.resilience4j:resilience4j-retry:2.2.0'
+	implementation 'io.github.resilience4j:resilience4j-circuitbreaker:2.2.0'
+	
+	// API Documentation
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.5.0'
+	
+	// JSON Processing
+	implementation 'com.fasterxml.jackson.core:jackson-databind'
+	implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
+	implementation 'com.fasterxml.jackson.module:jackson-module-parameter-names'
+	
+	// Utilities
+	implementation 'org.apache.commons:commons-lang3:3.14.0'
+	
+	// Development Tools
+	developmentOnly 'org.springframework.boot:spring-boot-devtools'
+	annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+	
+	// Testing
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testImplementation 'org.springframework.security:spring-security-test'
+	testImplementation 'org.springframework.amqp:spring-rabbit-test'
+	testImplementation 'com.h2database:h2'
+	testImplementation 'org.testcontainers:junit-jupiter'
+	testImplementation 'org.testcontainers:postgresql'
+	testImplementation 'org.testcontainers:rabbitmq'
+	testImplementation 'org.mockito:mockito-core'
+	testImplementation 'org.mockito:mockito-junit-jupiter'
+	testImplementation 'com.tngtech.archunit:archunit-junit5:1.3.0'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.named('test') {
 	useJUnitPlatform()
+	testLogging {
+		events "passed", "skipped", "failed"
+	}
 }

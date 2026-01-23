@@ -1,0 +1,160 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: user-service
+  
+  datasource:
+    url: jdbc:h2:file:./data/taskgo_users;DB_CLOSE_ON_EXIT=FALSE;AUTO_RECONNECT=TRUE
+    username: sa
+    password: 
+    driver-class-name: org.h2.Driver
+    
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+        format_sql: true
+        
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+      settings:
+        web-allow-others: true
+        
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=1000,expireAfterWrite=30m
+      
+  # Enable Flyway for database migrations
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+# Security Configuration
+app:
+  security:
+    jwt:
+      secret: test-jwt-secret-key-for-development-only-32-chars
+      expiration: ${JWT_EXPIRATION:3600000} # 1 hour
+      refresh-expiration: ${JWT_REFRESH_EXPIRATION:604800000} # 7 days
+    password:
+      min-length: 8
+      max-length: 128
+      require-uppercase: true
+      require-lowercase: true
+      require-digit: true
+      require-special-char: true
+
+# Resilience4j Configuration
+resilience4j:
+  circuitbreaker:
+    instances:
+      userService:
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        sliding-window-size: 10
+        sliding-window-type: count_based
+        minimum-number-of-calls: 5
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        
+      eventPublisher:
+        failure-rate-threshold: 60
+        wait-duration-in-open-state: 60s
+        sliding-window-size: 20
+        sliding-window-type: count_based
+        minimum-number-of-calls: 10
+        permitted-number-of-calls-in-half-open-state: 5
+        automatic-transition-from-open-to-half-open-enabled: true
+        
+      outboxRelay:
+        failure-rate-threshold: 70
+        wait-duration-in-open-state: 120s
+        sliding-window-size: 50
+        sliding-window-type: count_based
+        minimum-number-of-calls: 20
+        permitted-number-of-calls-in-half-open-state: 10
+        automatic-transition-from-open-to-half-open-enabled: true
+        
+    retry:
+      instances:
+        userService:
+          max-attempts: 3
+          wait-duration: 1s
+          retry-exceptions: java.lang.Exception
+          
+        eventPublisher:
+          max-attempts: 5
+          wait-duration: 2s
+          retry-exceptions: java.lang.Exception
+          
+        outboxRelay:
+          max-attempts: 2
+          wait-duration: 5s
+          retry-exceptions: java.lang.Exception
+
+# Management Endpoints
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      service: user-service
+      version: 1.0.0
+
+# OpenTelemetry Configuration
+otel:
+  exporter:
+    otlp:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+  service:
+    name: ${OTEL_SERVICE_NAME:user-service}
+    version: ${OTEL_SERVICE_VERSION:1.0.0}
+  resource:
+    attributes:
+      service.namespace: taskgo
+      deployment.environment: ${SPRING_PROFILES_ACTIVE:development}
+
+# Rate Limiting Configuration
+rate:
+  limit:
+    enabled: ${RATE_LIMIT_ENABLED:false}
+    requests-per-minute: ${RATE_LIMIT_RPM:1000}
+
+# Logging Configuration
+logging:
+  level:
+    com.taskgo.userservice: DEBUG
+    com.taskgo.userservice.infrastructure.security.service.InfrastructureAuthenticationService: DEBUG
+    com.taskgo.userservice.infrastructure.security.service.PasswordVerificationService: DEBUG
+    org.springframework.security: DEBUG
+    org.springframework.amqp: DEBUG
+    io.github.resilience4j: INFO
+    io.opentelemetry: INFO
+    io.micrometer: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"

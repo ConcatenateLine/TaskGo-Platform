@@ -1,0 +1,225 @@
+# Docker Environment Configuration
+spring:
+  # Docker PostgreSQL Configuration (using Docker network)
+  datasource:
+    url: jdbc:postgresql://postgres-users:5432/taskgo_users
+    username: ${DB_USERNAME:taskgo_user}
+    password: ${DB_PASSWORD:password}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      leak-detection-threshold: 60000
+      
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: false
+        use_sql_comments: false
+        jdbc:
+          batch_size: 50
+          order_inserts: true
+          order_updates: true
+        
+  # Docker RabbitMQ Configuration (using Docker service names)
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:taskgo_user}
+    password: ${RABBITMQ_PASSWORD:password}
+    virtual-host: ${RABBITMQ_VHOST:/taskgo}
+    connection-timeout: 15000
+    template:
+      retry:
+        enabled: true
+        initial-interval: 1000
+        max-attempts: 3
+        max-interval: 10000
+        multiplier: 2
+    listener:
+      simple:
+        acknowledge-mode: manual
+        retry:
+          enabled: true
+          initial-interval: 2000
+          max-attempts: 5
+          max-interval: 30000
+          multiplier: 2
+        
+  # Docker Cache Configuration
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=2000,expireAfterWrite=30m,recordStats
+      
+  # Docker Flyway Configuration
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
+    clean-disabled: true
+    connect-retries: 10
+    retry-attempts: 3
+
+# Docker Security Configuration
+app:
+  security:
+    jwt:
+      secret: ${JWT_SECRET}
+      expiration: ${JWT_EXPIRATION:86400000} # 24 hours
+    password:
+      min-length: 8
+      max-length: 128
+      require-uppercase: true
+      require-lowercase: true
+      require-digit: true
+      require-special-char: true
+    cors:
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://web:3000}
+      allowed-methods: "GET,POST,PUT,DELETE,OPTIONS"
+      allowed-headers: "*"
+      allow-credentials: true
+      max-age: 3600
+
+# Docker Rate Limiting Configuration
+rate:
+  limit:
+    enabled: true
+    requests-per-minute: ${RATE_LIMIT_RPM:100}
+
+# Docker Logging Configuration
+logging:
+  level:
+    com.taskgo.userservice: INFO
+    org.springframework.security: WARN
+    org.springframework.amqp: WARN
+    org.springframework.web: WARN
+    org.springframework.cache: INFO
+    io.github.resilience4j: INFO
+    io.opentelemetry: INFO
+    io.micrometer: INFO
+    com.zaxxer.hikari: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId},%X{spanId}] %logger{36} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId},%X{spanId}] %logger{36} - %msg%n"
+  file:
+    name: /app/logs/userservice.log
+    max-size: 100MB
+    max-history: 10
+
+# Docker Management Configuration
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: when-authorized
+      show-components: always
+    info:
+      show-enabled: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      service: user-service
+      version: 1.0.0
+      environment: docker
+
+# Docker Circuit Breaker Configuration
+resilience4j:
+  circuitbreaker:
+    instances:
+      userService:
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        sliding-window-size: 10
+        sliding-window-type: count_based
+        minimum-number-of-calls: 5
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+      eventPublisher:
+        failure-rate-threshold: 60
+        wait-duration-in-open-state: 60s
+        sliding-window-size: 20
+        sliding-window-type: count_based
+        minimum-number-of-calls: 10
+        permitted-number-of-calls-in-half-open-state: 5
+        automatic-transition-from-open-to-half-open-enabled: true
+      outboxRelay:
+        failure-rate-threshold: 70
+        wait-duration-in-open-state: 120s
+        sliding-window-size: 50
+        sliding-window-type: count_based
+        minimum-number-of-calls: 20
+        permitted-number-of-calls-in-half-open-state: 10
+        automatic-transition-from-open-to-half-open-enabled: true
+  retry:
+    instances:
+      userService:
+        max-attempts: 3
+        wait-duration: 1s
+        retry-exceptions: java.lang.Exception
+      eventPublisher:
+        max-attempts: 5
+        wait-duration: 2s
+        retry-exceptions: java.lang.Exception
+      outboxRelay:
+        max-attempts: 2
+        wait-duration: 5s
+        retry-exceptions: java.lang.Exception
+  ratelimiter:
+    instances:
+      userService:
+        limit-for-period: 50
+        limit-refresh-period: 60s
+        timeout-duration: 5s
+
+# Docker OpenTelemetry Configuration
+otel:
+  exporter:
+    otlp:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://otel-collector:4317}
+      timeout: 30s
+  service:
+    name: user-service
+    version: 1.0.0
+  resource:
+    attributes:
+      service.namespace: taskgo
+      deployment.environment: docker
+      host.name: ${HOSTNAME:unknown}
+      service.instance.id: ${HOSTNAME:unknown}-${random.uuid}
+  sampler:
+    probability: ${OTEL_SAMPLER_PROBABILITY:0.1}
+    
+# Docker Outbox Configuration
+outbox:
+  enabled: true
+  scheduling:
+    enabled: true
+    fixed-delay: 30000 # 30 seconds for Docker
+    initial-delay: 30000
+    batch-size: 50
+    retry-attempts: 3
+
+# Docker Health Check Configuration
+health:
+  config:
+    enabled: true
+  probes:
+    enabled: true
+  circuitbreakers:
+    enabled: true

@@ -1,0 +1,350 @@
+groups:
+- name: user-service-health-alerts
+  rules:
+  - alert: ServiceDown
+    expr: up{job="user-service"} == 0
+    for: 30s
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: health
+    annotations:
+      summary: "User service is down"
+      description: "User service has been down for more than 30 seconds"
+      runbook_url: "https://docs.taskgo.com/runbooks/service-down"
+      
+  - alert: HighErrorRate
+    expr: rate(http_requests_total{job="user-service",status=~"5.."}[5m]) / rate(http_requests_total{job="user-service"}[5m]) > 0.05
+    for: 2m
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: health
+    annotations:
+      summary: "High error rate detected"
+      description: "Error rate is {{ $value | humanizePercentage }} for the last 5 minutes (threshold: 5%)"
+      runbook_url: "https://docs.taskgo.com/runbooks/high-error-rate"
+      
+  - alert: HighLatencyP95
+    expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job="user-service"}[5m])) > 2
+    for: 3m
+    labels:
+      severity: warning
+      service: user-service
+      team: platform
+      category: health
+    annotations:
+      summary: "High P95 response latency"
+      description: "95th percentile response time is {{ $value }}s (threshold: 2s)"
+      runbook_url: "https://docs.taskgo.com/runbooks/high-latency"
+      
+  - alert: HighLatencyP99
+    expr: histogram_quantile(0.99, rate(http_request_duration_seconds_bucket{job="user-service"}[5m])) > 5
+    for: 2m
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: health
+    annotations:
+      summary: "High P99 response latency"
+      description: "99th percentile response time is {{ $value }}s (threshold: 5s)"
+      runbook_url: "https://docs.taskgo.com/runbooks/high-latency"
+      
+  - alert: CircuitBreakerOpen
+    expr: resilience4j_circuitbreaker_state{job="user-service"} == 1
+    for: 1m
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: health
+    annotations:
+      summary: "Circuit breaker is OPEN"
+      description: "Circuit breaker {{ $labels.name }} is OPEN, blocking requests"
+      runbook_url: "https://docs.taskgo.com/runbooks/circuit-breaker-open"
+      
+  - alert: CircuitBreakerHalfOpen
+    expr: resilience4j_circuitbreaker_state{job="user-service"} == 0.5
+    for: 5m
+    labels:
+      severity: warning
+      service: user-service
+      team: platform
+      category: health
+    annotations:
+      summary: "Circuit breaker is HALF_OPEN"
+      description: "Circuit breaker {{ $labels.name }} is HALF_OPEN for 5+ minutes"
+      runbook_url: "https://docs.taskgo.com/runbooks/circuit-breaker-half-open"
+
+- name: user-service-database-alerts
+  rules:
+  - alert: DatabaseConnectionPoolExhaustion
+    expr: hikaricp_connections_active / hikaricp_connections_max > 0.9
+    for: 2m
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: database
+    annotations:
+      summary: "Database connection pool nearly exhausted"
+      description: "Database connection pool usage is {{ $value | humanizePercentage }} (threshold: 90%)"
+      runbook_url: "https://docs.taskgo.com/runbooks/db-pool-exhaustion"
+      
+  - alert: SlowDatabaseQueries
+    expr: rate(hikaricp_connections_active_seconds_count{le="+Inf"}[5m]) > 10
+    for: 3m
+    labels:
+      severity: warning
+      service: user-service
+      team: platform
+      category: database
+    annotations:
+      summary: "Slow database queries detected"
+      description: "Database query rate exceeding 1s is {{ $value }} queries/second"
+      runbook_url: "https://docs.taskgo.com/runbooks/slow-queries"
+      
+  - alert: DatabaseConnectionFailures
+    expr: rate(hikaricp_connections_timeout_total[5m]) > 0.1
+    for: 1m
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: database
+    annotations:
+      summary: "Database connection failures"
+      description: "Database connection timeout rate is {{ $value }}/second"
+      runbook_url: "https://docs.taskgo.com/runbooks/db-connection-failures"
+
+- name: user-service-infrastructure-alerts
+  rules:
+  - alert: HighMemoryUsage
+    expr: (jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"}) * 100 > 80
+    for: 5m
+    labels:
+      severity: warning
+      service: user-service
+      team: platform
+      category: infrastructure
+    annotations:
+      summary: "High JVM heap memory usage"
+      description: "JVM heap memory usage is {{ $value }}% (threshold: 80%)"
+      runbook_url: "https://docs.taskgo.com/runbooks/high-memory"
+      
+  - alert: CriticalMemoryUsage
+    expr: (jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"}) * 100 > 90
+    for: 2m
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: infrastructure
+    annotations:
+      summary: "Critical JVM heap memory usage"
+      description: "JVM heap memory usage is {{ $value }}% (threshold: 90%)"
+      runbook_url: "https://docs.taskgo.com/runbooks/critical-memory"
+      
+  - alert: HighCPUUsage
+    expr: rate(process_cpu_seconds_total{job="user-service"}[5m]) * 100 > 85
+    for: 5m
+    labels:
+      severity: warning
+      service: user-service
+      team: platform
+      category: infrastructure
+    annotations:
+      summary: "High CPU usage detected"
+      description: "CPU usage is {{ $value }}% for the last 5 minutes (threshold: 85%)"
+      runbook_url: "https://docs.taskgo.com/runbooks/high-cpu"
+      
+  - alert: CriticalCPUUsage
+    expr: rate(process_cpu_seconds_total{job="user-service"}[5m]) * 100 > 95
+    for: 2m
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: infrastructure
+    annotations:
+      summary: "Critical CPU usage detected"
+      description: "CPU usage is {{ $value }}% for the last 5 minutes (threshold: 95%)"
+      runbook_url: "https://docs.taskgo.com/runbooks/critical-cpu"
+      
+  - alert: LowDiskSpace
+    expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100 < 20
+    for: 5m
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: infrastructure
+    annotations:
+      summary: "Low disk space"
+      description: "Disk space remaining is {{ $value }}% (threshold: 20%)"
+      runbook_url: "https://docs.taskgo.com/runbooks/low-disk-space"
+
+- name: user-service-business-alerts
+  rules:
+  - alert: HighAuthenticationFailureRate
+    expr: rate(user_authentications_total{status="failure"}[5m]) / rate(user_authentications_total[5m]) > 0.05
+    for: 2m
+    labels:
+      severity: warning
+      service: user-service
+      team: platform
+      category: business
+    annotations:
+      summary: "High authentication failure rate detected"
+      description: "Authentication failure rate is {{ $value | humanizePercentage }} for the last 5 minutes (threshold: 5%)"
+      runbook_url: "https://docs.taskgo.com/runbooks/auth-failures"
+      
+  - alert: CriticalAuthenticationFailureRate
+    expr: rate(user_authentications_total{status="failure"}[5m]) / rate(user_authentications_total[5m]) > 0.15
+    for: 1m
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: business
+    annotations:
+      summary: "Critical authentication failure rate detected"
+      description: "Authentication failure rate is {{ $value | humanizePercentage }} for the last 5 minutes (threshold: 15%)"
+      runbook_url: "https://docs.taskgo.com/runbooks/critical-auth-failures"
+      
+  - alert: UserRegistrationRateAnomalyLow
+    expr: rate(user_registrations_total[1h]) < 0.1
+    for: 10m
+    labels:
+      severity: warning
+      service: user-service
+      team: platform
+      category: business
+    annotations:
+      summary: "Unusually low user registration rate"
+      description: "User registration rate is {{ $value }} per hour, which is unusually low"
+      runbook_url: "https://docs.taskgo.com/runbooks/low-registrations"
+      
+  - alert: OutboxEventsBacklog
+    expr: users_domain_pending_events > 1000
+    for: 5m
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: business
+    annotations:
+      summary: "Outbox events backlog detected"
+      description: "Outbox pending events count is {{ $value }} which exceeds threshold of 1000"
+      runbook_url: "https://docs.taskgo.com/runbooks/outbox-backlog"
+      
+  - alert: OutboxEventsCriticalBacklog
+    expr: users_domain_pending_events > 5000
+    for: 2m
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: business
+    annotations:
+      summary: "Critical outbox events backlog"
+      description: "Outbox pending events count is {{ $value }} which exceeds critical threshold of 5000"
+      runbook_url: "https://docs.taskgo.com/runbooks/critical-outbox-backlog"
+      
+  - alert: EventProcessingFailureRate
+    expr: rate(events_failed_total[5m]) / rate(events_published_total[5m]) > 0.05
+    for: 2m
+    labels:
+      severity: warning
+      service: user-service
+      team: platform
+      category: business
+    annotations:
+      summary: "High event processing failure rate"
+      description: "Event processing failure rate is {{ $value | humanizePercentage }} for the last 5 minutes (threshold: 5%)"
+      runbook_url: "https://docs.taskgo.com/runbooks/event-failures"
+
+- name: user-service-security-alerts
+  rules:
+  - alert: RateLimitThresholdBreached
+    expr: rate(rate_limit_exceeded_total[5m]) > 10
+    for: 3m
+    labels:
+      severity: warning
+      service: user-service
+      team: platform
+      category: security
+    annotations:
+      summary: "Rate limiting threshold frequently breached"
+      description: "Rate limit exceeded {{ $value }} times per second for the last 3 minutes"
+      runbook_url: "https://docs.taskgo.com/runbooks/rate-limit-breached"
+      
+  - alert: SuspiciousActivityFromIP
+    expr: rate(user_authentications_total{status="failure"}[5m]) by (client_ip) > 5
+    for: 2m
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: security
+    annotations:
+      summary: "Suspicious authentication failures from IP {{ $labels.client_ip }}"
+      description: "Authentication failure rate from IP {{ $labels.client_ip }} is {{ $value }}/second"
+      runbook_url: "https://docs.taskgo.com/runbooks/suspicious-ip"
+      
+  - alert: MultipleFailedLogins
+    expr: increase(user_authentications_total{status="failure"}[5m]) > 20
+    for: 1m
+    labels:
+      severity: warning
+      service: user-service
+      team: platform
+      category: security
+    annotations:
+      summary: "Multiple failed login attempts detected"
+      description: "{{ $value }} failed login attempts in the last 5 minutes"
+      runbook_url: "https://docs.taskgo.com/runbooks/multiple-failed-logins"
+      
+  - alert: BruteForceAttackDetected
+    expr: increase(user_authentications_total{status="failure"}[2m]) > 50
+    for: 30s
+    labels:
+      severity: critical
+      service: user-service
+      team: platform
+      category: security
+    annotations:
+      summary: "Potential brute force attack detected"
+      description: "{{ $value }} failed login attempts in the last 2 minutes - possible brute force attack"
+      runbook_url: "https://docs.taskgo.com/runbooks/brute-force-attack"
+
+- name: user-service-gc-alerts
+  rules:
+  - alert: HighGCTime
+    expr: rate(jvm_gc_pause_seconds_sum[5m]) / rate(jvm_gc_pause_seconds_count[5m]) > 0.1
+    for: 5m
+    labels:
+      severity: warning
+      service: user-service
+      team: platform
+      category: infrastructure
+    annotations:
+      summary: "High GC pause time"
+      description: "Average GC pause time is {{ $value }}s (threshold: 100ms)"
+      runbook_url: "https://docs.taskgo.com/runbooks/high-gc-time"
+      
+  - alert: FrequentGC
+    expr: rate(jvm_gc_pause_seconds_count[5m]) > 10
+    for: 3m
+    labels:
+      severity: warning
+      service: user-service
+      team: platform
+      category: infrastructure
+    annotations:
+      summary: "Frequent garbage collection"
+      description: "GC frequency is {{ $value }} collections/second (threshold: 10/s)"
+      runbook_url: "https://docs.taskgo.com/runbooks/frequent-gc"

@@ -1,0 +1,186 @@
+{
+  "dashboard": {
+    "id": null,
+    "title": "User Service - Infrastructure",
+    "tags": ["user-service", "infrastructure", "jvm"],
+    "timezone": "browser",
+    "panels": [
+      {
+        "id": 1,
+        "title": "JVM Memory Usage",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "(jvm_memory_used_bytes{job=\"user-service\", area=\"heap\"} / jvm_memory_max_bytes{job=\"user-service\", area=\"heap\"}) * 100",
+            "legendFormat": "Heap Usage %"
+          },
+          {
+            "expr": "(jvm_memory_used_bytes{job=\"user-service\", area=\"nonheap\"} / jvm_memory_max_bytes{job=\"user-service\", area=\"nonheap\"}) * 100",
+            "legendFormat": "Non-Heap Usage %"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Usage %",
+            "max": 100,
+            "min": 0,
+            "format": "percent"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": 2,
+        "title": "CPU Usage",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(process_cpu_seconds_total{job=\"user-service\"}[5m]) * 100",
+            "legendFormat": "CPU Usage %"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "CPU %",
+            "max": 100,
+            "min": 0,
+            "format": "percent"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 0
+        }
+      },
+      {
+        "id": 3,
+        "title": "GC Pauses",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(jvm_gc_pause_seconds_sum{job=\"user-service\"}[5m]) / rate(jvm_gc_pause_seconds_count{job=\"user-service\"}[5m])",
+            "legendFormat": "Average GC Pause - {{name}}"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Seconds"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 8
+        }
+      },
+      {
+        "id": 4,
+        "title": "GC Frequency",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(jvm_gc_pause_seconds_count{job=\"user-service\"}[5m])",
+            "legendFormat": "GC Frequency - {{name}}"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Collections/sec"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 8
+        }
+      },
+      {
+        "id": 5,
+        "title": "Thread Count",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "jvm_threads_live_threads{job=\"user-service\"}",
+            "legendFormat": "Live Threads"
+          },
+          {
+            "expr": "jvm_threads_daemon_threads{job=\"user-service\"}",
+            "legendFormat": "Daemon Threads"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Thread Count"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 8,
+          "x": 0,
+          "y": 16
+        }
+      },
+      {
+        "id": 6,
+        "title": "Database Connection Pool",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "hikaricp_connections_active{job=\"user-service\"}",
+            "legendFormat": "Active Connections"
+          },
+          {
+            "expr": "hikaricp_connections_idle{job=\"user-service\"}",
+            "legendFormat": "Idle Connections"
+          },
+          {
+            "expr": "hikaricp_connections_max{job=\"user-service\"}",
+            "legendFormat": "Max Connections"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Connections"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 8,
+          "x": 8,
+          "y": 16
+        }
+      },
+      {
+        "id": 7,
+        "title": "File Descriptors",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "process_open_fds{job=\"user-service\"}",
+            "legendFormat": "Open File Descriptors"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 8,
+          "x": 16,
+          "y": 16
+        }
+      }
+    ],
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "refresh": "30s"
+  }
+}

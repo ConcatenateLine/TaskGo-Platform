@@ -1,0 +1,63 @@
+package com.taskgo.userservice.infrastructure.configuration;
+
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.trace.Tracer;
+import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporter;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.resources.Resource;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.export.BatchSpanProcessor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.time.Duration;
+
+@Configuration
+public class ObservabilityConfiguration {
+
+    @Value("${otel.exporter.otlp.endpoint:http://localhost:4317}")
+    private String otlpEndpoint;
+
+    @Value("${otel.service.name:user-service}")
+    private String serviceName;
+
+    @Value("${otel.service.version:1.0.0}")
+    private String serviceVersion;
+
+    @Bean
+    public OpenTelemetry openTelemetry() {
+        Resource resource = Resource.getDefault()
+                .merge(Resource.builder()
+                        .put("service.name", serviceName)
+                        .put("service.version", serviceVersion)
+                        .put("service.namespace", "taskgo")
+                        .put("deployment.environment", 
+                             System.getenv().getOrDefault("SPRING_PROFILES_ACTIVE", "development"))
+                        .build());
+
+        OtlpGrpcSpanExporter spanExporter = OtlpGrpcSpanExporter.builder()
+                .setEndpoint(otlpEndpoint)
+                .setTimeout(Duration.ofSeconds(30))
+                .build();
+
+        SdkTracerProvider tracerProvider = SdkTracerProvider.builder()
+                .addSpanProcessor(BatchSpanProcessor.builder(spanExporter)
+                        .setScheduleDelay(Duration.ofMillis(100))
+                        .setMaxExportBatchSize(512)
+                        .setMaxQueueSize(2048)
+                        .setExporterTimeout(Duration.ofSeconds(30))
+                        .build())
+                .setResource(resource)
+                .build();
+
+        return OpenTelemetrySdk.builder()
+                .setTracerProvider(tracerProvider)
+                .build();
+    }
+
+    @Bean
+    public Tracer tracer(OpenTelemetry openTelemetry) {
+        return openTelemetry.getTracer("user-service-tracer", "1.0.0");
+    }
+}

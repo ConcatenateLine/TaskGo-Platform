@@ -1,0 +1,226 @@
+{
+  "dashboard": {
+    "id": null,
+    "title": "User Service - Business Metrics",
+    "tags": ["user-service", "business", "authentication"],
+    "timezone": "browser",
+    "panels": [
+      {
+        "id": 1,
+        "title": "Authentication Rate",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(user_authentications_total{job=\"user-service\"}[5m])",
+            "legendFormat": "Total Auths/sec"
+          },
+          {
+            "expr": "rate(user_authentications_total{job=\"user-service\", status=\"success\"}[5m])",
+            "legendFormat": "Success Auths/sec"
+          },
+          {
+            "expr": "rate(user_authentications_total{job=\"user-service\", status=\"failure\"}[5m])",
+            "legendFormat": "Failed Auths/sec"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Authentications/sec"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": 2,
+        "title": "Authentication Failure Rate",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(user_authentications_total{job=\"user-service\", status=\"failure\"}[5m]) / rate(user_authentications_total{job=\"user-service\"}[5m])",
+            "legendFormat": "Failure Rate %"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Failure Rate %",
+            "max": 1,
+            "min": 0,
+            "format": "percentunit"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 0
+        }
+      },
+      {
+        "id": 3,
+        "title": "User Registration Rate",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(user_registrations_total{job=\"user-service\"}[5m])",
+            "legendFormat": "Registrations/sec"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Registrations/sec"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 8
+        }
+      },
+      {
+        "id": 4,
+        "title": "Total Users",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "users_total{job=\"user-service\"}",
+            "legendFormat": "Total Users"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short"
+          }
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 8
+        }
+      },
+      {
+        "id": 5,
+        "title": "Outbox Events Queue Size",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "users_domain_pending_events{job=\"user-service\"}",
+            "legendFormat": "Pending Events"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Event Count"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 16
+        }
+      },
+      {
+        "id": 6,
+        "title": "Event Publishing Rate",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(events_published_total{job=\"user-service\"}[5m])",
+            "legendFormat": "Published Events/sec"
+          },
+          {
+            "expr": "rate(events_failed_total{job=\"user-service\"}[5m])",
+            "legendFormat": "Failed Events/sec"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Events/sec"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 16
+        }
+      },
+      {
+        "id": 7,
+        "title": "User Operations by Type",
+        "type": "piechart",
+        "targets": [
+          {
+            "expr": "increase(user_operations_total{job=\"user-service\"}[1h])",
+            "legendFormat": "{{operation}}"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 24,
+          "x": 0,
+          "y": 24
+        }
+      },
+      {
+        "id": 8,
+        "title": "Rate Limit Exceeded",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(rate_limit_exceeded_total{job=\"user-service\"}[5m])",
+            "legendFormat": "Rate Limited Requests/sec"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Requests/sec"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 32
+        }
+      },
+      {
+        "id": 9,
+        "title": "Cache Hit Rate",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(cache_hits_total{job=\"user-service\"}[5m]) / (rate(cache_hits_total{job=\"user-service\"}[5m]) + rate(cache_misses_total{job=\"user-service\"}[5m]))",
+            "legendFormat": "Cache Hit Rate %"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Hit Rate %",
+            "max": 1,
+            "min": 0,
+            "format": "percentunit"
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 32
+        }
+      }
+    ],
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "refresh": "30s"
+  }
+}

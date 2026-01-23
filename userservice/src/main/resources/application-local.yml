@@ -1,0 +1,206 @@
+# Local Development Environment Configuration
+spring:
+  # Local PostgreSQL Configuration
+  datasource:
+    url: jdbc:postgresql://localhost:5432/taskgo_users_dev
+    username: ${DB_USERNAME:taskgo_user}
+    password: ${DB_PASSWORD:password}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        use_sql_comments: true
+        jdbc:
+          batch_size: 20
+          order_inserts: true
+          order_updates: true
+        
+  # Local RabbitMQ Configuration
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    connection-timeout: 15000
+    template:
+      retry:
+        enabled: true
+        initial-interval: 1000
+        max-attempts: 3
+        max-interval: 10000
+        multiplier: 2
+        
+  # Local Cache Configuration
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=500,expireAfterWrite=15m,recordStats
+      
+  # Enable Flyway for local development
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
+    clean-disabled: false
+    
+  # Local Development Profile
+  devtools:
+    restart:
+      enabled: true
+    livereload:
+      enabled: true
+
+# Enhanced Local Security Configuration
+app:
+  security:
+    jwt:
+      secret: test-jwt-secret-key-for-development-only-32-chars
+      expiration: ${JWT_EXPIRATION:86400000} # 24 hours for local dev
+    password:
+      min-length: 6 # Reduced for local testing
+      max-length: 128
+      require-uppercase: true
+      require-lowercase: true
+      require-digit: true
+      require-special-char: false # Relaxed for local testing
+    cors:
+      allowed-origins: "http://localhost:3000,http://localhost:8081,http://127.0.0.1:3000"
+      allowed-methods: "GET,POST,PUT,DELETE,OPTIONS"
+      allowed-headers: "*"
+      allow-credentials: true
+      max-age: 3600
+
+# Enhanced Local Rate Limiting
+rate:
+  limit:
+    enabled: true
+    requests-per-minute: 200 # Higher limit for local development
+
+# Enhanced Local Logging Configuration
+logging:
+  level:
+    com.taskgo.userservice: DEBUG
+    org.springframework.security: DEBUG
+    org.springframework.amqp: DEBUG
+    org.springframework.web: DEBUG
+    org.springframework.cache: DEBUG
+    io.github.resilience4j: DEBUG
+    io.opentelemetry: DEBUG
+    io.micrometer: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+    com.zaxxer.hikari: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId},%X{spanId}] %logger{36} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId},%X{spanId}] %logger{36} - %msg%n"
+  file:
+    name: logs/userservice-local.log
+    max-size: 50MB
+    max-history: 10
+
+# Local Management Configuration
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+      cors:
+        allowed-origins: "http://localhost:3000"
+        allowed-methods: "GET,POST,PUT,DELETE,OPTIONS"
+  endpoint:
+    health:
+      show-details: always
+      show-components: always
+    info:
+      show-enabled: true
+    loggers:
+      enabled: true
+  info:
+    env:
+      enabled: true
+    java:
+      enabled: true
+    os:
+      enabled: true
+
+# Local Circuit Breaker Configuration (more lenient)
+resilience4j:
+  circuitbreaker:
+    instances:
+      userService:
+        failure-rate-threshold: 60
+        wait-duration-in-open-state: 10s
+        sliding-window-size: 8
+        sliding-window-type: count_based
+        minimum-number-of-calls: 4
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+      eventPublisher:
+        failure-rate-threshold: 70
+        wait-duration-in-open-state: 15s
+        sliding-window-size: 10
+        sliding-window-type: count_based
+        minimum-number-of-calls: 5
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+      outboxRelay:
+        failure-rate-threshold: 80
+        wait-duration-in-open-state: 30s
+        sliding-window-size: 15
+        sliding-window-type: count_based
+        minimum-number-of-calls: 8
+        permitted-number-of-calls-in-half-open-state: 5
+        automatic-transition-from-open-to-half-open-enabled: true
+  retry:
+    instances:
+      userService:
+        max-attempts: 2
+        wait-duration: 500ms
+        retry-exceptions: java.lang.Exception
+      eventPublisher:
+        max-attempts: 3
+        wait-duration: 1s
+        retry-exceptions: java.lang.Exception
+      outboxRelay:
+        max-attempts: 2
+        wait-duration: 2s
+        retry-exceptions: java.lang.Exception
+
+# Local OpenTelemetry Configuration
+otel:
+  exporter:
+    otlp:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+  service:
+    name: user-service-local
+    version: 1.0.0-local
+  resource:
+    attributes:
+      service.namespace: taskgo-local
+      deployment.environment: local
+      host.name: ${HOSTNAME:localhost}
+  sampler:
+    probability: 1.0 # Sample all traces for local development
+    
+# Local Outbox Configuration
+outbox:
+  enabled: true
+  scheduling:
+    enabled: true
+    fixed-delay: 5000 # 5 seconds for local development
+    initial-delay: 10000
+    batch-size: 10

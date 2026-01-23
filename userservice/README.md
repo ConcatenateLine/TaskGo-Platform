@@ -1,398 +1,366 @@
 # User Service
 
-The User Service is a foundational component of the TaskGo application, responsible for managing user identities, authentication, and profiles. It handles user registration, authentication, profile management, and publishes events for cross-service communication while ensuring data consistency and security.
+A production-ready microservice for user management, authentication, and authorization in the TaskGo ecosystem. Built with **Java 21**, **Spring Boot 3.4.1**.
 
-## Technologies & Dependencies
+## 📋 Overview
 
-Built with **Java 25** and **Spring Boot 4.x**.
+The User Service provides comprehensive user management capabilities including:
+- **User Registration & Authentication** with JWT tokens
+- **Profile Management** with role-based access control
+- **Password Management** with secure encryption
+- **Admin Operations** for user lifecycle management
+- **Soft Delete** functionality with audit trails
+- **Event-Driven Architecture** with RabbitMQ integration
 
-Build Stabilized:
-- **Spring Boot 3.4.1**: Corrected the Spring Boot version and fixed invalid starters in build.gradle.
-- **Java 21 Compatibility**: Configured the build to use Java 21 language level on the Java 25 environment to ensure compatibility with Spring's metadata reader (ASM).
+## 🛠️ Tech Stack
 
-Key dependencies:
-- **Spring WebMVC**: For exposing RESTful APIs.
-- **Spring Data JPA**: For database interaction and persistence.
-- **Spring AMQP (RabbitMQ)**: For publishing domain events.
-- **Spring Security**: For authentication and authorization.
-- **Password Encryption**: BCrypt for secure password hashing.
-- **JWT Support**: For token-based authentication (future enhancement).
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| **Java** | 21 | Runtime environment |
+| **Spring Boot** | 3.4.1 | Application framework |
+| **Spring Security** | 6.x | Authentication & authorization |
+| **Spring Data JPA** | 3.x | Database operations |
+| **RabbitMQ** | 3.x | Message queuing |
+| **PostgreSQL** | 15+ | Production database |
+| **H2** | 2.x | Development database |
+| **Redis** | 7+ | Caching & rate limiting |
+| **Docker** | Latest | Containerization |
 
-## Architecture
+## 🏗️ Architecture
 
-The service follows a **Hexagonal Architecture (Ports and Adapters)** to isolate business logic from infrastructure details, consistent with the Task Service pattern.
-
-```
-user-service
-└── src/main/java/com/taskgo/userservice
-    ├── application          # Application Service / Handlers (Orchestration)
-    │   ├── CreateUserHandler.java
-    │   ├── UpdateUserHandler.java
-    │   ├── AuthenticateUserHandler.java
-    │   ├── GetUserHandler.java
-    │   ├── ListUsersHandler.java
-    │   └── OutboxReplayService.java
-    ├── domain               # Core Business Logic
-    │   ├── event            # Domain Events
-    │   ├── model            # Domain Entities (User.java)
-    │   ├── port             # Interfaces (Ports)
-    │   └── service          # Domain Services (UserCreator, UserAuthenticator, UserUpdater)
-    └── infrastructure       # Adapters (Rest, Persistence, Messaging)
-        ├── messaging        # RabbitMQ Publisher
-        ├── repository       # JPA Repositories
-        ├── rest             # REST Controllers
-        ├── security         # Security Configuration
-        └── scheduler        # Outbox Relay and Replay
-```
-
-## Features & Workflow
-
-### 1. User Registration
-- **Endpoint**: `POST /users`
-- **Logic**: Orchestrated by `CreateUserHandler` and `UserCreator`.
-- **Validation**: Validates email uniqueness, password strength, and required fields.
-- **Security**: Passwords are hashed using BCrypt before storage.
-- **Event**: Publishes `UserCreatedEvent` to RabbitMQ.
-
-### 2. User Authentication
-- **Endpoint**: `POST /users/authenticate`
-- **Logic**: Orchestrated by `AuthenticateUserHandler` and `UserAuthenticator`.
-- **Validation**: Validates credentials against stored hash.
-- **Response**: Returns authentication tokens or user session data.
-- **Event**: Publishes `UserAuthenticatedEvent` to RabbitMQ.
-
-### 3. Update User Profile
-- **Endpoint**: `PUT /users/{id}`
-- **Logic**: Orchestrated by `UpdateUserHandler` using `UserUpdater`.
-- **Authorization**: Users can only update their own profiles (or admin override).
-- **Event**: Publishes `UserUpdatedEvent` to RabbitMQ.
-
-### 4. Get User Profile
-- **Endpoint**: `GET /users/{id}`
-- **Logic**: Uses `GetUserHandler` and `UserReadRepository`.
-- **Authorization**: Returns public profile information; requires authentication for private data.
-
-### 5. List Users
-- **Endpoint**: `GET /users` (Accepts filter criteria in body)
-- **Logic**: Uses `ListUsersHandler` and `UserReadRepository`.
-- **Capabilities**: Supports filtering users based on dynamic criteria (JPA Specifications).
-- **Authorization**: Admin-only access for full user listing.
-
-### 6. Delete User (Soft Delete)
-- **Endpoint**: `DELETE /users/{id}`
-- **Logic**: Orchestrated by `DeleteUserHandler` using `UserDeleter`.
-- **Authorization**: Users can delete their own account; admin can delete any account.
-- **Event**: Publishes `UserDeletedEvent` to RabbitMQ.
-
-### 7. Change Password
-- **Endpoint**: `POST /users/{id}/change-password`
-- **Logic**: Validates current password and updates to new hash.
-- **Security**: Requires current password verification.
-- **Event**: Publishes `PasswordChangedEvent` to RabbitMQ.
-
-### 8. Admin User Management
-- **Endpoint**: `POST /admin/users/{id}/activate` - Activate suspended user
-- **Endpoint**: `POST /admin/users/{id}/suspend` - Suspend user account
-- **Endpoint**: `GET /admin/users` - List all users with full details
-- **Authorization**: Admin-only endpoints with enhanced logging
-
-### 9. Admin Outbox Replay
-- **Endpoint**: `POST /admin/outbox/replay/failed`
-- **Logic**: Uses `OutboxReplayService` to replay failed events.
-- **Capabilities**: Manually trigger replay of failed events.
-
-### 10. Admin Outbox Operations
-- **Endpoint**: `POST /admin/outbox/replay/{id}` - Replay specific event
-- **Endpoint**: `POST /admin/outbox/replay/reset/{id}` - Reset retry count
-- **Endpoint**: `POST /admin/outbox/replay/date-range` - Replay by date range
-- **Endpoint**: `GET /admin/outbox/status` - Get outbox status
-- **Endpoint**: `GET /admin/outbox/list` - List all outbox events
-
-## Event Driven Architecture
-
-The service publishes domain events to RabbitMQ via a transactional outbox pattern:
+### Domain-Driven Design (DDD)
 
 ```
-[ User Service ] --(outbox)--> [ Outbox Relay ] --(RabbitMQ)--> Consumers
-     |                                           |
-     |                                           +-> user-created   -> Notification Service
-     |                                           |                   -> Analytics Service
-     |                                           |
-     |                                           +-> user-updated   -> Task Service (profile sync)
-     |                                           |                   -> Audit Service
-     |                                           |
-     |                                           +-> user-deleted   -> Archive Service
-     |                                           |                   -> Task Service (cascade delete)
-     |                                           |
-     |                                           +-> user-authenticated -> Security Service
-     |                                           |                       -> Audit Service
-     |                                           |
-     |                                           +-> password-changed -> Security Service
+userservice/
+├── src/main/java/com/taskgo/userservice/
+│   ├── application/          # Application Layer
+│   │   ├── command/          # Command handlers
+│   │   ├── query/            # Query handlers (CQRS)
+│   │   └── service/          # Application services
+│   ├── domain/               # Domain Layer
+│   │   ├── model/            # Aggregates & value objects
+│   │   ├── service/          # Domain services
+│   │   ├── port/             # Repository ports
+│   │   └── exception/        # Domain exceptions
+│   └── infrastructure/       # Infrastructure Layer
+│       ├── persistence/      # Database adapters
+│       ├── rest/            # REST controllers
+│       ├── messaging/       # Event publishing
+│       ├── security/        # Security configuration
+│       └── configuration/   # Infrastructure config
 ```
 
-### Event Publishing Flow
-1. **Domain Events**: `UserCreatedEvent`, `UserUpdatedEvent`, `UserDeletedEvent`, `UserAuthenticatedEvent`, `PasswordChangedEvent`
-2. **Outbox**: Events stored atomically in `outbox` table within business transactions
-3. **Relay**: `OutboxRelay` polls every 5 seconds, publishes to RabbitMQ
-4. **Exchange**: `user-exchange` with routing keys `user-created`, `user-updated`, `user-deleted`, `user-authenticated`, `password-changed`
-5. **Retry**: Failed events retry with exponential backoff (max 3 attempts)
-6. **Replay**: Admin endpoints support manual replay of failed events
+### Key Patterns
 
-## Security Architecture
+- **Hexagonal Architecture**: Clean separation of concerns
+- **CQRS**: Separate read/write operations
+- **Event Sourcing**: Domain events for audit trails
+- **Transactional Outbox**: Reliable event publishing
+- **Soft Delete**: Data retention with status management
 
-### Authentication & Authorization
-- **Password Hashing**: BCrypt with configurable strength (default 10)
-- **Session Management**: JWT tokens for stateless authentication (future enhancement)
-- **Role-Based Access**: USER, ADMIN roles with method-level security
-- **Account Locking**: Temporary account suspension for security violations
+## 📚 API Documentation
 
-### Data Privacy
-- **PII Protection**: Sensitive data encryption at rest
-- **Data Minimization**: Only necessary profile data stored
-- **GDPR Compliance**: Right to be forgotten implemented via soft delete
-- **Audit Logging**: All profile changes tracked with user context
-
-### Security Headers
-- **CORS**: Configurable cross-origin resource sharing
-- **CSRF**: Cross-site request forgery protection
-- **Security Headers**: HSTS, X-Frame-Options, etc.
-
-## API Endpoints
-
-| Method | Endpoint | Description | Request Body | Authorization |
-|--------|----------|-------------|--------------|---------------|
-| `POST` | `/users` | Register new user | `CreateUserRequestDto` | Public |
-| `POST` | `/users/authenticate` | Authenticate user | `AuthenticateUserRequestDto` | Public |
-| `GET` | `/users/{id}` | Get user profile | None | Authenticated |
-| `PUT` | `/users/{id}` | Update user profile | `UpdateUserRequestDto` | Owner/Admin |
-| `DELETE` | `/users/{id}` | Delete user account | None | Owner/Admin |
-| `POST` | `/users/{id}/change-password` | Change password | `ChangePasswordRequestDto` | Owner |
-| `GET` | `/users` | List users (filtered) | `ListUsersRequestDto` | Admin |
-| `POST` | `/admin/users/{id}/activate` | Activate user | None | Admin |
-| `POST` | `/admin/users/{id}/suspend` | Suspend user | None | Admin |
-| `GET` | `/admin/users` | List all users | None | Admin |
-| `POST` | `/admin/outbox/replay/failed` | Replay failed events | None | Admin |
-| `POST` | `/admin/outbox/replay/{id}` | Replay specific event | None | Admin |
-| `POST` | `/admin/outbox/replay/reset/{id}` | Reset retry count | None | Admin |
-| `POST` | `/admin/outbox/replay/date-range` | Replay by date range | `DateRangeRequestDto` | Admin |
-| `GET` | `/admin/outbox/status` | Get outbox status | None | Admin |
-| `GET` | `/admin/outbox/list` | List outbox events | None | Admin |
-
-## Domain Model Design
-
-### Core Aggregate: User
-```java
-public class User {
-    private UserId id;
-    private Email email;
-    private EncryptedPassword password;
-    private UserProfile profile;
-    private UserStatus status;
-    private List<Role> roles;
-    private Long version; // Optimistic locking
-    
-    // Factory method
-    public static User create(CreateUserCommand command) { ... }
-    
-    // Business methods
-    public void authenticate(String password) { ... }
-    public void updateProfile(UpdateUserCommand command) { ... }
-    public void changePassword(String currentPassword, String newPassword) { ... }
-    public void suspend() { ... }
-    public void activate() { ... }
-    public void delete() { ... }
-}
+### Base URL
+```
+http://localhost:8080/api/v1
 ```
 
-### Value Objects
-- `UserId`: User identity with UUID generation
-- `Email`: Email validation and normalization
-- `EncryptedPassword`: BCrypt hash management
-- `UserProfile`: User profile information (name, avatar, preferences)
-- `UserStatus`: ACTIVE, SUSPENDED, DELETED
-- `Role`: USER, ADMIN with permission sets
+### Authentication
+All endpoints (except registration) require JWT authentication:
 
-### Domain Events
-- `UserCreatedEvent`: New user registration with profile data
-- `UserUpdatedEvent`: Profile changes with full state snapshot
-- `UserDeletedEvent`: User account deletion with GDPR compliance
-- `UserAuthenticatedEvent`: Successful authentication with session context
-- `PasswordChangedEvent`: Password update for security audit
+```bash
+# Get token
+curl -X POST "http://localhost:8080/api/v1/users/authenticate" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@taskgo.com","password":"AnotherUserP@ssw0rd!2024"}'
 
-## Database Schema
-
-### Users Table
-```sql
-CREATE TABLE users (
-    id UUID PRIMARY KEY,
-    email VARCHAR(255) UNIQUE NOT NULL,
-    password VARCHAR(255) NOT NULL,
-    first_name VARCHAR(100),
-    last_name VARCHAR(100),
-    avatar_url VARCHAR(500),
-    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
-    version BIGINT NOT NULL DEFAULT 0,
-    created_at TIMESTAMP NOT NULL,
-    updated_at TIMESTAMP NOT NULL,
-    deleted_at TIMESTAMP
-);
+# Use token
+curl -X GET "http://localhost:8080/api/v1/users" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 
-### User Roles Table
-```sql
-CREATE TABLE user_roles (
-    user_id UUID REFERENCES users(id),
-    role VARCHAR(20) NOT NULL,
-    PRIMARY KEY (user_id, role)
-);
+### Core Endpoints
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| `POST` | `/users` | Register new user | ❌ |
+| `POST` | `/users/authenticate` | Authenticate user | ❌ |
+| `GET` | `/users/{id}` | Get user profile | ✅ |
+| `GET` | `/users` | List users (admin) | 🔒 |
+| `PUT` | `/users/{id}` | Update profile | ✅ |
+| `DELETE` | `/users/{id}` | Delete user | ✅ |
+| `POST` | `/users/{id}/change-password` | Change password | ✅ |
+
+### Admin Endpoints
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| `POST` | `/admin/users` | Create admin user | 🔒 |
+| `POST` | `/admin/users/{id}/activate` | Activate user | 🔒 |
+| `POST` | `/admin/users/{id}/suspend` | Suspend user | 🔒 |
+| `GET` | `/admin/outbox/status` | Outbox status | 🔒 |
+| `POST` | `/admin/outbox/replay` | Replay failed events | 🔒 |
+
+## 🔧 Configuration
+
+### Environment Profiles
+
+- **local**: Development with H2 database
+- **docker**: Docker deployment with PostgreSQL
+- **prod**: Production with PostgreSQL + Redis
+- **test**: Testing configuration
+
+### Key Configuration Files
+
+- `application.yml` - Main configuration
+- `application-docker.yml` - Docker deployment
+- `application-prod.yml` - Production settings
+
+### Database Configuration
+
+```yaml
+spring:
+  datasource:
+    url: jdbc:h2:file:./data/taskgo_users
+    username: sa
+    password: 
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
 ```
 
-### Outbox Table (for event publishing)
-```sql
-CREATE TABLE outbox (
-    id UUID PRIMARY KEY,
-    event_type VARCHAR(100) NOT NULL,
-    event_payload TEXT NOT NULL,
-    aggregate_id UUID NOT NULL,
-    aggregate_type VARCHAR(50) NOT NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
-    retry_count INTEGER NOT NULL DEFAULT 0,
-    max_retries INTEGER NOT NULL DEFAULT 3,
-    next_retry_at TIMESTAMP,
-    created_at TIMESTAMP NOT NULL,
-    processed_at TIMESTAMP,
-    error_message TEXT
-);
+## 🧪 Testing
+
+### Run All Tests
+
+```bash
+# Unit tests
+./gradlew test
+
+# Integration tests
+./gradlew integrationTest
+
+# API tests
+./test-endpoints.sh
 ```
 
-## Configuration Management
+### Test Coverage
 
-### Application Properties
-```properties
-# Database Configuration
-spring.datasource.url=jdbc:h2:mem:userservice
-spring.datasource.driver-class-name=org.h2.Driver
-spring.jpa.hibernate.ddl-auto=validate
-spring.jpa.show-sql=false
+- ✅ **Unit Tests**: Domain logic, services, utilities
+- ✅ **Integration Tests**: Database, messaging, security
+- ✅ **API Tests**: All endpoints with authentication/authorization
+- ✅ **Contract Tests**: Event publishing and consumption
 
-# Flyway Migrations
-spring.flyway.enabled=true
-spring.flyway.baseline-on-migrate=true
+### Test Data
 
-# RabbitMQ Configuration
-spring.rabbitmq.host=localhost
-spring.rabbitmq.port=5672
-spring.rabbitmq.username=guest
-spring.rabbitmq.password=guest
+Default admin user for testing:
+- **Email**: `admin@taskgo.com`
+- **Password**: `AnotherUserP@ssw0rd!2024`
 
-# Security Configuration
-app.security.password-strength=10
-app.security.jwt.secret=${JWT_SECRET:default-secret}
-app.security.jwt.expiration=86400000
+## 🚀 Deployment
 
-# Outbox Configuration
-outbox.relay.fixed-delay=5000
-outbox.relay.max-attempts=3
-outbox.relay.backoff-multiplier=2.0
+### Docker Deployment
 
-# Rate Limiting
-rate-limiter.capacity=100
-rate-limiter.tokens-per-minute=100
+```bash
+# Build image
+docker build -t taskgo/userservice .
+
+# Run with Docker Compose
+docker-compose up -d
 ```
 
-## Testing Strategy
+### Production Deployment
 
-### Unit Tests
-- Domain logic testing for User aggregate
-- Value object validation testing
-- Domain service business rule testing
-- Event publishing verification
+```bash
+# Build JAR
+./gradlew clean build
 
-### Integration Tests
-- Repository layer testing with H2 database
-- Event publishing to RabbitMQ
-- Security configuration testing
-- API endpoint testing with Spring MockMvc
+# Run with JVM optimizations
+java -Xms512m -Xmx2g \
+     -XX:+UseG1GC \
+     -XX:+UseContainerSupport \
+     -jar build/libs/userservice-0.0.1-SNAPSHOT.jar
+```
 
-### Security Tests
-- Authentication flow testing
-- Authorization boundary testing
-- Password strength validation
-- Account suspension/activation testing
+### Environment Variables
 
-## Monitoring & Observability
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `SPRING_PROFILES_ACTIVE` | Environment profile | `local` |
+| `DB_HOST` | Database host | `localhost` |
+| `DB_PORT` | Database port | `5432` |
+| `RABBITMQ_HOST` | RabbitMQ host | `localhost` |
+| `REDIS_HOST` | Redis host | `localhost` |
+| `JWT_SECRET` | JWT signing key | `default-secret` |
 
-### Metrics
-- User registration counts
-- Authentication success/failure rates
-- Password change frequency
-- Account suspension events
-- Outbox event processing metrics
-
-### Distributed Tracing
-- User registration flow tracing
-- Authentication request tracing
-- Profile update tracing
-- Event publishing tracing
+## 📊 Monitoring & Observability
 
 ### Health Checks
-- Database connectivity
-- RabbitMQ connectivity
-- Security service health
-- Outbox relay health
 
-## Deployment Considerations
+```bash
+# Application health
+curl http://localhost:8080/actuator/health
 
-### Security
-- Environment variable management for secrets
-- TLS/SSL configuration for endpoints
-- Database encryption at rest
-- Log sanitization for PII
+# Detailed health
+curl http://localhost:8080/actuator/health/diskSpace
+```
 
-### Scaling
-- Horizontal scaling support via stateless design
-- Database connection pooling configuration
-- RabbitMQ queue optimization
-- Caching layer for user profiles
+### Metrics
 
-### Backup & Recovery
-- Database backup strategies
-- Event replay for disaster recovery
-- User data export for GDPR compliance
-- Account restoration procedures
+```bash
+# Prometheus metrics
+curl http://localhost:8080/actuator/prometheus
 
-## Integration Points
+# Application metrics
+curl http://localhost:8080/actuator/metrics
+```
 
-### Service Dependencies
-- **Task Service**: Consumes user events for task ownership
-- **Notification Service**: Consumes user events for email/SMS notifications
-- **Analytics Service**: Consumes user events for user behavior analytics
-- **Security Service**: Consumes authentication events for security monitoring
+### Logging
 
-### External Integrations
-- **Email Service**: For user verification and notifications
-- **Avatar Storage**: For profile image management
-- **Audit Service**: For compliance and security logging
+Structured JSON logging with:
+- **Request/Response tracing**
+- **Error tracking**
+- **Performance metrics**
+- **Security events**
 
-## Future Enhancements
+## 🔒 Security Features
 
-### Authentication Enhancements
-- Single Sign-On (SSO) support
-- OAuth2/OpenID Connect implementation
+### Authentication & Authorization
 
-### Profile Features
-- User preferences management
-- Theme and localization settings
-- Account recovery workflows
+- **JWT-based stateless authentication**
+- **Role-based access control (RBAC)**
+- **Password encryption with BCrypt**
+- **Rate limiting with Redis**
+- **CORS configuration**
 
-### Advanced Security
-- Device management and trust
-- Anomaly detection for authentication
-- IP-based access restrictions
+### Security Headers
 
-### API Enhancements
-- WebSocket for real-time notifications
-- Rate limiting per user
-- API versioning strategy
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: DENY`
+- `X-XSS-Protection: 1; mode=block`
+- `Strict-Transport-Security`
 
-This architecture provides a solid foundation for user management in the TaskGo ecosystem, ensuring security, scalability, and maintainability while following the established patterns from the Task Service implementation.
+### Password Policy
+
+- **Minimum length**: 8 characters
+- **Complexity**: Uppercase, lowercase, numbers, special chars
+- **Encryption**: BCrypt with strength 12
+
+## 📈 Performance
+
+### Caching Strategy
+
+- **L1 Cache**: Caffeine (in-memory)
+- **L2 Cache**: Redis (distributed)
+- **Cache TTL**: Configurable per entity
+- **Cache invalidation**: Event-driven
+
+### Database Optimization
+
+- **Connection pooling**: HikariCP
+- **Query optimization**: JPA specifications
+- **Indexing strategy**: Optimized for common queries
+- **Pagination**: Efficient offset-based
+
+### Resilience
+
+- **Circuit breakers**: Resilience4j
+- **Retry mechanisms**: Configurable policies
+- **Bulkhead pattern**: Resource isolation
+- **Graceful degradation**: Fallback responses
+
+## 🔄 Event-Driven Architecture
+
+### Domain Events
+
+- `UserCreatedEvent` - New user registration
+- `UserAuthenticatedEvent` - Successful login
+- `UserUpdatedEvent` - Profile updates
+- `UserDeletedEvent` - User deletion
+- `PasswordChangedEvent` - Password changes
+- `UserStatusChangedEvent` - Status updates
+
+### Event Publishing
+
+- **Transactional outbox**: Reliable delivery
+- **Dead letter queue**: Failed event handling
+- **Event replay**: Admin recovery tools
+- **Schema evolution**: Versioned events
+
+## 🛠️ Development Guide
+
+### Code Style
+
+- **Java 21 features**: Records, pattern matching, sealed classes
+- **Clean Code**: SOLID principles, DDD patterns
+- **Documentation**: Comprehensive JavaDoc
+- **Testing**: TDD approach with high coverage
+
+### Adding New Features
+
+1. **Domain Layer**: Define aggregates, value objects, events
+2. **Application Layer**: Implement use cases, command handlers
+3. **Infrastructure Layer**: Add repositories, controllers, adapters
+4. **Testing**: Unit, integration, and API tests
+5. **Documentation**: Update API docs and README
+
+### Common Commands
+
+```bash
+# Clean build
+./gradlew clean build
+
+# Run with specific profile
+./gradlew bootRun --args='--spring.profiles.active=prod'
+
+# Generate dependency tree
+./gradlew dependencies
+
+# Check for updates
+./gradlew dependencyUpdates
+```
+
+## 🐛 Troubleshooting
+
+### Common Issues
+
+**Database Connection Issues**
+```bash
+# Check database connectivity
+curl http://localhost:8080/actuator/health/db
+```
+
+**Authentication Failures**
+```bash
+# Verify JWT secret
+grep jwt.secret application.yml
+```
+
+**Event Publishing Issues**
+```bash
+# Check RabbitMQ status
+curl http://localhost:8080/actuator/health/rabbitmq
+```
+
+### Debug Mode
+
+```bash
+# Enable debug logging
+./gradlew bootRun --args='--logging.level.com.taskgo.userservice=DEBUG'
+```
+
+## 📝 Changelog
+
+### v0.0.1-SNAPSHOT
+
+- ✅ Complete DDD implementation
+- ✅ JWT authentication & authorization
+- ✅ Event-driven architecture
+- ✅ Soft delete functionality
+- ✅ Admin operations
+- ✅ Comprehensive testing suite
+- ✅ Production-ready configuration
