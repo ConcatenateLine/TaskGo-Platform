@@ -58,6 +58,42 @@ userservice/
 - **Transactional Outbox**: Reliable event publishing
 - **Soft Delete**: Data retention with status management
 
+## 🏗️ Architecture Diagram
+
+                [ HTTP Client ]
+                        |
+                        v
+                [ JWT Filter ]
+                        |
+                        v
+                [ REST Controller ]
+                        |
+                        v
+                [ Command Handler ]
+                        |
+                        v
+                [ User Domain ]
+                        |
+        ---------------------------------------------
+        |                   |                       |
+        v                   v                       v
+    [ Repository ]   [ Event Publisher ]   [ Password Validator ]
+        |                   |                       |
+        v                   v                       v
+    [ Database ]    [ RabbitMQ ]          [ Security Service ]
+
+### How to Read This Diagram
+
+- **HTTP Client:** Sends requests with JWT authentication
+- **JWT Filter:** Validates tokens and extracts user context
+- **REST Controller:** Handles HTTP requests and responses
+- **Command Handler:** Orchestrates business operations
+- **User Domain:** Core business logic and validation
+- **Repository:** Database operations with JPA
+- **Event Publisher:** Publishes domain events to RabbitMQ
+- **Password Validator:** Ensures password security policies
+- **Security Service:** Handles authentication and authorization
+
 ## 📚 API Documentation
 
 ### Base URL
